@@ -19,6 +19,7 @@
 <meta name="twitter:image" content="https://chameleonjp-lab.github.io/toremeshi/assets/social-card.png">
 <meta name="twitter:image:alt" content="トレメシ。実際の相談文・4択と、ゲーム内の相談相手キャラクター。">
   <style>
+    .quiz-share-image{margin:12px 0;padding:10px;border:1px solid #475569;border-radius:14px}.quiz-share-image summary{min-height:44px;padding-block:10px;cursor:pointer}.quiz-share-image a{display:inline-block;margin:3px;min-height:44px}.quiz-share-image a[hidden]{display:none}
     .home-language{display:flex;justify-content:flex-start;align-items:center;gap:8px;flex-wrap:wrap;text-align:start;margin:0 0 12px}
     .home-language select{min-height:44px;min-width:0;max-width:100%}
     .home-language select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
@@ -210,7 +211,7 @@ for(const q of questions){if(!TYPE_KEYS.includes(q.problemType))es.push(err(tr("
 byType=Object.fromEntries(TYPE_KEYS.map(t=>[t,questions.filter(q=>q.problemType===t)])); for(const t of TYPE_KEYS) if(!byType[t].length) es.push(err(tr("ui_056"),FILES.questions,'','problem_type',tr("ui_191",{v0:t}))); if(questions.length<15)es.push(err(tr("ui_056"),FILES.questions,'','',tr("ui_058"))); return es;}
 function renderLoading(){state='Loading';setPlaying(false);topbar.classList.add('hidden');clear(panel);panel.append(h('h1','title',tr("ui_059")),h('p','subtitle',tr("ui_060")),h('div','spinner'))}
 function renderErrors(es){state='Error';setPlaying(false);topbar.classList.add('hidden');clear(panel);panel.append(h('h2',null,tr("ui_061")),h('p','muted',tr("ui_062")));const retry=h('button','primary',tr("ui_063"));retry.onclick=()=>loadData();panel.append(retry);const det=h('details','detail-box');det.append(h('summary',null,tr("ui_064")));const table=h('table','error-table');table.innerHTML=tr("ui_065");const tb=h('tbody');for(const e of es){const tr=h('tr');['type','file','qid','col','cause'].forEach(k=>tr.append(h('td',null,e[k])));tb.append(tr)}table.append(tb);det.append(table);panel.append(det)}
-function renderHome(restoreLanguageFocus=false){state='Home';setPlaying(false);topbar.classList.add('hidden');panel.className='panel home';clear(panel);const languageSelect=renderLanguageSettings();panel.append(h('h1','title',tr("ui_059")),h('div','subtitle',tr("ui_066")),h('p','muted',tr("ui_067")));const tips=h('ul','reason-list');[tr("ui_068"),tr("ui_069"),tr("ui_070")].forEach(t=>tips.append(h('li',null,t)));panel.append(tips);const inp=h('input','name-input');inp.maxLength=10;inp.placeholder=tr("ui_071");try{if(homeName===null)homeName=localStorage.getItem(NAME_STORAGE_KEY)||''}catch(_){if(homeName===null)homeName=''}inp.value=homeName;inp.enterKeyHint='go';inp.setAttribute('aria-label',tr("ui_072"));const msg=h('p','muted','');inp.oninput=()=>{homeName=normalizeDisplayName(inp.value);try{localStorage.setItem(NAME_STORAGE_KEY,homeName)}catch(_){msg.textContent=tr('ui_178')}};const btn=h('button','primary',tr("ui_073"));const go=()=>{if(state!=='Home')return;player=normalizeDisplayName(inp.value);homeName=player;try{localStorage.setItem(NAME_STORAGE_KEY,player)}catch(_){msg.textContent=tr("ui_178")}sound.play('start');startGame()};btn.onclick=go;inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.keyCode!==229){ev.preventDefault();go()}});const share=h('button','secondary common-x-share',tr("ui_075"));share.onclick=()=>window.openGameShareX(tr("ui_076",{v0:GAME_URL}));panel.append(inp,h('p','muted',tr("ui_159")),btn,msg,share,makeRankingLink());renderPending();renderSoundSettings();if(restoreLanguageFocus===true)languageSelect.focus({preventScroll:true})}
+function renderHome(restoreLanguageFocus=false){releaseQuizImage();state='Home';setPlaying(false);topbar.classList.add('hidden');panel.className='panel home';clear(panel);const languageSelect=renderLanguageSettings();panel.append(h('h1','title',tr("ui_059")),h('div','subtitle',tr("ui_066")),h('p','muted',tr("ui_067")));const tips=h('ul','reason-list');[tr("ui_068"),tr("ui_069"),tr("ui_070")].forEach(t=>tips.append(h('li',null,t)));panel.append(tips);const inp=h('input','name-input');inp.maxLength=10;inp.placeholder=tr("ui_071");try{if(homeName===null)homeName=localStorage.getItem(NAME_STORAGE_KEY)||''}catch(_){if(homeName===null)homeName=''}inp.value=homeName;inp.enterKeyHint='go';inp.setAttribute('aria-label',tr("ui_072"));const msg=h('p','muted','');inp.oninput=()=>{homeName=normalizeDisplayName(inp.value);try{localStorage.setItem(NAME_STORAGE_KEY,homeName)}catch(_){msg.textContent=tr('ui_178')}};const btn=h('button','primary',tr("ui_073"));const go=()=>{if(state!=='Home')return;player=normalizeDisplayName(inp.value);homeName=player;try{localStorage.setItem(NAME_STORAGE_KEY,player)}catch(_){msg.textContent=tr("ui_178")}sound.play('start');startGame()};btn.onclick=go;inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&!ev.isComposing&&ev.keyCode!==229){ev.preventDefault();go()}});const share=h('button','secondary common-x-share',tr("ui_075"));share.onclick=()=>window.openGameShareX(tr("ui_076",{v0:GAME_URL}));panel.append(inp,h('p','muted',tr("ui_159")),btn,msg,share,makeRankingLink());renderPending();renderSoundSettings();if(restoreLanguageFocus===true)languageSelect.focus({preventScroll:true})}
 function refreshLocaleText(){document.documentElement.lang=translator.language;document.title=tr('ui_183');for(const [k,v] of Object.entries({"F01":"ui_003","F02":"ui_004","F03":"ui_005","F04":"ui_006","F05":"ui_007","F06":"ui_008","F07":"ui_009","F08":"ui_010","F09":"ui_011"}))PROBLEM_TYPE_LABELS[k]=tr(v);for(const [k,v] of Object.entries({"energy_kcal":"ui_012","protein_g":"ui_013","fat_g":"ui_014","carbohydrate_g":"ui_015","fiber_g":"ui_016","salt_equivalent_g":"ui_017","iron_mg":"ui_018","caffeine_mg":"ui_019","allergen_tags":"ui_020"}))LABEL[k]=tr(v);[["ui_021","ui_022"],["ui_023","ui_024"],["ui_025","ui_026"],["ui_027","ui_028"],["ui_029","ui_030"],["ui_031","ui_032"],["ui_033","ui_034"],["ui_035","ui_036"],["ui_037","ui_038"]].forEach(([a,b],i)=>{TERM_HELP[i].label=tr(a);TERM_HELP[i].text=tr(b)});for(const [id,key] of Object.entries({commonShareHeading:'ui_179',commonShareExplanation:'ui_180',commonShareCopy:'ui_181',commonShareClose:'ui_182'})){const node=$(id);if(node)node.textContent=tr(key)}const field=$('commonShareText');if(field)field.setAttribute('aria-label',tr('ui_179'));}
 function renderLanguageSettings(){const label=h('label','home-language',tr('ui_160')),select=h('select');select.setAttribute('aria-label',tr('ui_160'));const names={ja:'日本語',en:'English',es:'Español','pt-BR':'Português (Brasil)','zh-Hans':'简体中文',fr:'Français',de:'Deutsch',ko:'한국어',ru:'Русский',it:'Italiano','zh-Hant':'繁體中文',id:'Bahasa Indonesia',tr:'Türkçe',vi:'Tiếng Việt',th:'ไทย'};for(const language of translator.languages){const option=h('option',null,names[language]||language);option.value=language;select.append(option)}select.value=translator.language;select.onchange=()=>{if(state!=='Home')return;let saved=true;try{localStorage.setItem('toremeshi:language:v1',select.value)}catch(_){saved=false}translator.set(select.value);refreshLocaleText();renderHome(true);if(!saved)panel.append(h('p','muted',tr('ui_178')))};label.append(select);panel.append(label);return select}
 function renderSoundSettings(){const box=h('div','card');const toggle=h('button','secondary',tr("ui_186",{v0:tr("ui_161"),v1:sound.settings.enabled?tr("ui_163"):tr("ui_164")}));toggle.onclick=()=>{sound.setEnabled(!sound.settings.enabled);toggle.textContent=tr("ui_161")+': '+(sound.settings.enabled?tr("ui_163"):tr("ui_164"));if(sound.settings.enabled)sound.play('start');if(!sound.persisted)notice.textContent=tr("ui_178")};const label=h('label',null,tr("ui_162"));const slider=h('input');slider.type='range';slider.min='0';slider.max='1';slider.step='0.05';slider.value=String(sound.settings.volume);slider.setAttribute('aria-label',tr("ui_162"));slider.oninput=()=>{sound.setVolume(slider.value);if(!sound.persisted)notice.textContent=tr("ui_178")};const notice=h('p','muted');label.append(slider);box.append(toggle,label,notice);panel.append(box)}
@@ -234,7 +235,136 @@ function choiceNutrients(q,id){const item=itemById[id]||{};return (NUTR[q.proble
 function explainChoice(q,c){if(c.role==='correct')return makeCorrectReason(q);const base=userReason(c.reason||tr("ui_111"));const n=choiceNutrients(q,c.id);return n?tr("ui_112",{v0:base,v1:n}):base}
 function renderFeedback(ms){toTop();renderTop();clear(panel);const q=deck[idx], correct=q.choices.find(x=>x.role==='correct');say(tr("ui_165",{v0:cLabel(selected.role),v1:td(correct.name)}));panel.append(h('h2',null,tr("ui_115",{v0:cLabel(selected.role)})),h('p','muted',tr("ui_116",{v0:(ms/1000).toFixed(1)})),h('p',null,tr("ui_117",{v0:td(selected.name)})),h('p',null,tr("ui_118",{v0:td(correct.name)})));const fb=h('div','feedback');fb.append(h('h3',null,tr("ui_119")),h('p',null,explainChoice(q,selected)));panel.append(fb);const next=h('button','primary next-action',idx===14?tr("ui_120"):tr("ui_121"));next.onclick=exitNext;panel.append(next);const details=h('details','detail-box');details.append(h('summary',null,tr("ui_122")));const grid=h('div','choice-grid');q.choices.forEach(c=>{const mark=c.role==='correct'?tr("ui_123"):c.role==='near_miss'?tr("ui_124"):tr("ui_125");const b=h('button','choice '+c.role,tr("ui_188",{v0:mark,v1:td(c.name),v2:c.id===selected.id?tr("ui_126"):''}));b.disabled=true;grid.append(b)});const ul=h('ul','reason-list');q.choices.forEach(c=>ul.append(h('li',null,`${cLabel(c.role)}: ${td(c.name)}${c.id===selected.id?tr("ui_126"):''} — ${explainChoice(q,c)}`)));details.append(grid,ul);panel.append(details);next.focus({preventScroll:true})}function cLabel(r){return r==='correct'?tr("ui_094"):r==='near_miss'?tr("ui_095"):tr("ui_096")}
 async function exitNext(){if(state!=='AnswerFeedback')return;sound.play('next');state='Exiting';gymAction='exit';renderGame(tr("ui_127"));await sleep(750);idx++; if(idx>=15)renderResult(); else approach()}
-function renderResult(){sound.play('result');receipts.finish(activePlay,stats);state='Result';setPlaying(false);toTop();topbar.classList.add('hidden');clear(panel);const rate=Math.round(stats.correct/15*100);panel.append(h('h1',null,tr("ui_128")),h('div','big',tr("ui_129",{v0:stats.score})),h('p','subtitle',judge(rate)));const g=h('div','result-grid');[[tr("ui_092"),tr("ui_129",{v0:stats.score})],[tr("ui_130"),`${stats.correct} / 15`],[tr("ui_131"),`${rate}%`],[tr("ui_132"),fmtMs(stats.totalAnswerMs)],[tr("ui_133"),stats.maxStreak],[tr("ui_134"),tr("ui_185",{v0:stats.near_miss,v1:stats.wrong})]].forEach(([a,b])=>{const s=h('div','stat');s.append(h('b',null,a),h('div',null,b));g.append(s)});panel.append(g,h('h3',null,tr("ui_135")));const ul=h('ul','reason-list');TYPE_KEYS.forEach(t=>{const r=stats.byType[t];ul.append(h('li',null,tr("ui_136",{v0:PROBLEM_TYPE_LABELS[t],v1:r.correct,v2:r.near_miss,v3:r.wrong})))});panel.append(ul);const share=h('button','secondary common-x-share',tr("ui_075"));share.onclick=shareResult;const other=h('a','secondary',tr("ui_137"));other.href=LAB_URL;other.rel='noopener';other.setAttribute('aria-label',tr("ui_138"));const finish=h('button','secondary',tr("ui_139"));finish.onclick=renderHome;const again=h('button','primary',tr("ui_140"));again.onclick=renderHome;const row=h('div','result-actions');row.append(again,share,makeRankingLink(),other,finish);const toast=h('p','toast');toast.id='shareToast';panel.append(row,toast,rankingBox());requestRanking();if(activePlay?.eligible)submitRankingOnce()}function judge(rate){if(rate>=90)return tr("ui_141");if(rate>=70)return tr("ui_142");if(rate>=50)return tr("ui_143");return tr("ui_144")}function shareResult(){window.openGameShareX(tr("ui_145",{v0:stats.score,v1:stats.correct,v2:GAME_URL}))}function makeRankingLink(){const a=h('a','common-ranking-link',tr("ui_146"));a.href='https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=toremeshi';return a}function rankingScoreOf(r){if(!r||typeof r!=='object')return null;const keys=['score','best_score','first_score','high_score','max_score','raw_score','score_value'];for(const k of keys){const v=r[k];if(v!==undefined&&v!==null&&v!==''){const n=Number(v);return Number.isFinite(n)?n:v}}return null}function rankingNameOf(r){return r?.display_name||r?.player_name||r?.player||r?.name||tr("ui_147")}function formatRankingScore(v){if(v===null||v===undefined||v==='')return tr("ui_148");const n=Number(v);return Number.isFinite(n)?tr("ui_129",{v0:Math.trunc(n)}):tr("ui_129",{v0:v})}function rankingBox(){const box=h('div','card');box.id='rankingBox';box.append(h('h3',null,tr("ui_146")),h('p','muted',rankingMessage));const readMessages={loading:tr("ui_168"),empty:tr("ui_169"),ready:tr("ui_170"),error:tr("ui_152")};box.append(h('p','muted',readMessages[rankingReadState]||''));const list=h('ul','reason-list');rankingRows.slice(0,30).forEach((r,i)=>{const serverRank=r.rank??r.rank_no;const rank=Number.isFinite(Number(serverRank))&&Number(serverRank)>0?tr("ui_149",{v0:serverRank}):'';const scoreValue=rankingScoreOf(r);if(scoreValue==null)console.warn('Ranking score key was not found',r);list.append(h('li',null,`${rank}${rankingNameOf(r)}: ${formatRankingScore(scoreValue)}`))});box.append(list);if(activePlay?.result&&!activePlay.persisted)box.append(h('p','muted',tr("ui_171")));if(activePlay?.eligible&&activePlay.result&&activePlay.status!=='sent'&&!inflightSubmissions.has(activePlay.id)){const retry=h('button','secondary',tr("ui_150"));retry.onclick=()=>submitRankingOnce(activePlay);box.append(retry)}if(true){const re=h('button','secondary',tr("ui_151"));re.onclick=()=>requestRanking();box.append(re)}return box}function refreshRankingBox(){const old=$('rankingBox');if(old)old.replaceWith(rankingBox())}
+function renderResult(){sound.play('result');receipts.finish(activePlay,stats);state='Result';setPlaying(false);toTop();topbar.classList.add('hidden');clear(panel);const rate=Math.round(stats.correct/15*100);panel.append(h('h1',null,tr("ui_128")),h('div','big',tr("ui_129",{v0:stats.score})),h('p','subtitle',judge(rate)));const g=h('div','result-grid');[[tr("ui_092"),tr("ui_129",{v0:stats.score})],[tr("ui_130"),`${stats.correct} / 15`],[tr("ui_131"),`${rate}%`],[tr("ui_132"),fmtMs(stats.totalAnswerMs)],[tr("ui_133"),stats.maxStreak],[tr("ui_134"),tr("ui_185",{v0:stats.near_miss,v1:stats.wrong})]].forEach(([a,b])=>{const s=h('div','stat');s.append(h('b',null,a),h('div',null,b));g.append(s)});panel.append(g,h('h3',null,tr("ui_135")));const ul=h('ul','reason-list');TYPE_KEYS.forEach(t=>{const r=stats.byType[t];ul.append(h('li',null,tr("ui_136",{v0:PROBLEM_TYPE_LABELS[t],v1:r.correct,v2:r.near_miss,v3:r.wrong})))});panel.append(ul);const share=h('button','secondary common-x-share',tr("ui_075"));share.onclick=shareResult;const other=h('a','secondary',tr("ui_137"));other.href=LAB_URL;other.rel='noopener';other.setAttribute('aria-label',tr("ui_138"));const finish=h('button','secondary',tr("ui_139"));finish.onclick=renderHome;const again=h('button','primary',tr("ui_140"));again.onclick=renderHome;const row=h('div','result-actions');row.append(again,share,makeRankingLink(),other,finish);const toast=h('p','toast');toast.id='shareToast';panel.append(row,toast);setupQuizImage(g,ul);panel.append(rankingBox());requestRanking();if(activePlay?.eligible)submitRankingOnce()}function judge(rate){if(rate>=90)return tr("ui_141");if(rate>=70)return tr("ui_142");if(rate>=50)return tr("ui_143");return tr("ui_144")}const shareCaptions={
+ ja:['画像を保存','Xの投稿画面を開く','画像を保存し、投稿画面で添付してください。','結果画像を準備中…','画像を作成できませんでした。本文のみ共有できます。'],
+ en:['Save image','Open X composer','Save the image, then attach it to your post.','Preparing the result image…','The image could not be created. You can still share the text.'],
+ de:['Bild speichern','X-Beitrag öffnen','Speichere das Bild und füge es dem Beitrag bei.','Ergebnisbild wird vorbereitet…','Das Bild konnte nicht erstellt werden. Der Text bleibt teilbar.'],
+ es:['Guardar imagen','Abrir publicación en X','Guarda la imagen y adjúntala a tu publicación.','Preparando la imagen…','No se pudo crear la imagen. Puedes compartir el texto.'],
+ fr:['Enregistrer l’image','Ouvrir le brouillon sur X','Enregistrez l’image puis joignez-la à votre publication.','Préparation de l’image…','L’image n’a pas pu être créée. Le texte reste partageable.'],
+ id:['Simpan gambar','Buka penyusun X','Simpan gambar lalu lampirkan pada kiriman.','Menyiapkan gambar hasil…','Gambar tidak bisa dibuat. Teks masih dapat dibagikan.'],
+ it:['Salva immagine','Apri composizione su X','Salva l’immagine e allegala al tuo post.','Preparazione immagine…','Impossibile creare l’immagine. Puoi condividere il testo.'],
+ ko:['이미지 저장','X 작성 화면 열기','이미지를 저장한 후 게시물에 첨부하세요.','결과 이미지 준비 중…','이미지를 만들지 못했습니다. 텍스트는 공유할 수 있습니다.'],
+ 'pt-BR':['Salvar imagem','Abrir publicação no X','Salve a imagem e anexe-a à publicação.','Preparando a imagem…','Não foi possível criar a imagem. Você pode compartilhar o texto.'],
+ ru:['Сохранить изображение','Открыть редактор X','Сохраните изображение и прикрепите его к записи.','Подготовка изображения…','Не удалось создать изображение. Текстом ещё можно поделиться.'],
+ th:['บันทึกภาพ','เปิดหน้าเขียนโพสต์บน X','บันทึกภาพแล้วแนบในโพสต์','กำลังเตรียมภาพผลลัพธ์…','สร้างภาพไม่ได้ แต่ยังแชร์ข้อความได้'],
+ tr:['Görseli kaydet','X yazma ekranını aç','Görseli kaydedip gönderine ekle.','Sonuç görseli hazırlanıyor…','Görsel oluşturulamadı. Metni yine paylaşabilirsin.'],
+ vi:['Lưu ảnh','Mở trình soạn bài X','Lưu ảnh rồi đính kèm vào bài đăng.','Đang chuẩn bị ảnh kết quả…','Không thể tạo ảnh. Bạn vẫn có thể chia sẻ văn bản.'],
+ 'zh-Hans':['保存图片','打开 X 发帖页面','保存图片后，在发帖页面添加附件。','正在准备结果图片…','无法生成图片。仍可分享文字。'],
+ 'zh-Hant':['儲存圖片','開啟 X 發文頁面','儲存圖片後，在發文頁面附加圖片。','正在準備結果圖片…','無法產生圖片。仍可分享文字。']
+};
+let quizImageRevision=0,quizImage=null,quizImageBusy=false;
+function releaseQuizImage(){
+ quizImageRevision++;
+ if(quizImage?.url)URL.revokeObjectURL(quizImage.url);
+ quizImage=null;quizImageBusy=false;
+}
+function drawQuizImage(data){
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ if(!ctx)throw Error('Canvas unavailable');
+ const width=1000,edge=90,inner=820,lines=[],tiles=[],bullets=[];
+ const white='#f8fafc',muted='#cbd5e1',mint='#34d399';
+ const font=(px,weight)=>weight+' '+px+'px system-ui,-apple-system,"Noto Sans CJK JP",sans-serif';
+ const word=typeof Intl.Segmenter==='function'?new Intl.Segmenter(data.language,{granularity:'word'}):null;
+ const grapheme=typeof Intl.Segmenter==='function'?new Intl.Segmenter(data.language,{granularity:'grapheme'}):null;
+ const split=(text,segmenter)=>segmenter?[...segmenter.segment(text)].map(x=>x.segment):Array.from(text);
+ function row(text,x,y,px,weight,max,color){
+  ctx.font=font(px,weight);let current='';
+  function put(){
+   if(!current.trim())return;
+   lines.push({text:current.trim(),x,y,px,weight,color});
+   y+=Math.ceil(px*1.38);current='';
+  }
+  for(const token of word?split(String(text),word):String(text).split(/(\s+)/)){
+   if(current&&ctx.measureText(current+token).width>max)put();
+   if(ctx.measureText(token).width<=max)current+=current?token:token.trimStart();
+   else for(const cluster of split(token,grapheme)){
+    if(current&&ctx.measureText(current+cluster).width>max)put();
+    current+=cluster;
+   }
+  }
+  put();return y;
+ }
+ let y=row(data.name,edge,70,35,850,inner,mint);
+ y=row(data.heading,edge,y+10,51,900,inner,white);
+ let scoreSize=108;
+ for(;scoreSize>48;scoreSize-=2){ctx.font=font(scoreSize,900);if(ctx.measureText(data.score).width<=inner)break;}
+ y=row(data.score,edge,y+5,scoreSize,900,inner,white);
+ y=row(data.title,edge,y+5,39,800,inner,mint)+26;
+ const gap=16,tileWidth=(inner-gap)/2;
+ for(let i=0;i<data.metrics.length;i+=2){
+  const top=y, bottoms=[];
+  for(let k=0;k<2&&i+k<data.metrics.length;k++){
+   const x=edge+k*(tileWidth+gap),[label,value]=data.metrics[i+k];
+   const next=row(label,x+23,top+18,30,820,tileWidth-46,white);
+   bottoms.push(row(value,x+23,next+3,35,680,tileWidth-46,white)+15);
+  }
+  y=Math.max(...bottoms);
+  for(let k=0;k<bottoms.length;k++)tiles.push([edge+k*(tileWidth+gap),top,tileWidth,y-top]);
+  y+=15;
+ }
+ y=row(data.breakdownHeading,edge,y+18,34,820,inner,white)+14;
+ for(const item of data.breakdown){
+  bullets.push([edge+5,y+20]);
+  y=row(item,edge+25,y,29,580,inner-25,muted)+5;
+ }
+ canvas.width=width;canvas.height=y+68;
+ const backdrop=ctx.createLinearGradient(0,0,width,canvas.height);
+ backdrop.addColorStop(0,'#132642');backdrop.addColorStop(.57,'#08111f');backdrop.addColorStop(1,'#0a1322');
+ ctx.fillStyle=backdrop;ctx.fillRect(0,0,width,canvas.height);
+ function box(x,y,w,h,r,fill,stroke){
+  ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();}
+ }
+ box(42,36,916,canvas.height-72,35,'#0e1828','#314459');
+ box(edge,56,69,5,3,mint);
+ for(const [x,y,w,h] of tiles)box(x,y,w,h,23,'#263242');
+ for(const [x,y] of bullets){ctx.fillStyle=white;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();}
+ ctx.textBaseline='top';ctx.textAlign='left';
+ for(const x of lines){ctx.fillStyle=x.color;ctx.font=font(x.px,x.weight);ctx.fillText(x.text,x.x,x.y);}
+ return canvas;
+}
+function setupQuizImage(grid,list){
+ releaseQuizImage();
+ const own=quizImageRevision, language=document.documentElement.lang||'ja';
+ const captions=shareCaptions[language]??shareCaptions.en;
+ const [saveLabel,xLabel,readyLabel,waitingLabel,failedLabel]=captions;
+ const data={language,name:tr('ui_059'),heading:panel.querySelector('h1').textContent,score:panel.querySelector('.big').textContent,
+  title:panel.querySelector('.subtitle').textContent,metrics:[...grid.children].map(el=>[...el.children].map(n=>n.textContent)),
+  breakdownHeading:panel.querySelector('h3').textContent,breakdown:[...list.children].map(el=>el.textContent)};
+ const plain=tr('ui_145',{v0:stats.score,v1:stats.correct,v2:GAME_URL});
+ const text=plain.replace(GAME_URL,'').trim(),details=h('details','quiz-share-image'),save=h('a','secondary',saveLabel),open=h('a','secondary',xLabel),status=h('p','muted',waitingLabel);
+ save.hidden=true;save.download='toremeshi-result.png';
+ open.href='https://x.com/intent/post?'+new URLSearchParams({text:plain});open.target='_blank';open.rel='noopener noreferrer';
+ status.setAttribute('role','status');details.append(h('summary',null,saveLabel),status,save,open);
+ panel.append(details);
+ quizImage={own,details,save,plain,text};
+ function failed(){if(own!==quizImageRevision)return;quizImage.failed=true;status.textContent=failedLabel;}
+ const draw=()=>{
+  if(own!==quizImageRevision)return;
+  try{drawQuizImage(data).toBlob(blob=>{
+   if(own!==quizImageRevision)return;
+   if(!blob){failed();return;}
+   try{
+    quizImage.file=typeof File==='function'?new File([blob],'toremeshi-result.png',{type:'image/png'}):null;
+    quizImage.url=URL.createObjectURL(blob);
+    save.href=quizImage.url;save.hidden=false;status.textContent=readyLabel;
+   }catch{failed();}
+  },'image/png');}catch{failed();}
+ };
+ if(document.fonts?.status==='loading')document.fonts.ready.then(draw,draw);else draw();
+}
+function shareResult(){
+ const image=quizImage;
+ if(state!=='Result'||!image||quizImageBusy)return;
+ if(!image.url){image.details.open=true;if(image.failed)window.openGameShareX(image.plain);return;}
+ const payload={files:[image.file],text:image.text,url:GAME_URL};
+ let native=false;try{native=!!image.file&&typeof navigator.share==='function'&&navigator.canShare?.({files:payload.files})===true&&navigator.canShare(payload)===true;}catch{}
+ if(!native){image.details.open=true;image.save.click();window.openGameShareX(image.plain);return;}
+ quizImageBusy=true;
+ const settle=error=>{if(image.own!==quizImageRevision)return;quizImageBusy=false;if(error&&error.name!=='AbortError')image.details.open=true;};
+ try{Promise.resolve(navigator.share(payload)).then(()=>settle(),settle);}catch(error){settle(error);}
+}
+function makeRankingLink(){const a=h('a','common-ranking-link',tr("ui_146"));a.href='https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=toremeshi';return a}function rankingScoreOf(r){if(!r||typeof r!=='object')return null;const keys=['score','best_score','first_score','high_score','max_score','raw_score','score_value'];for(const k of keys){const v=r[k];if(v!==undefined&&v!==null&&v!==''){const n=Number(v);return Number.isFinite(n)?n:v}}return null}function rankingNameOf(r){return r?.display_name||r?.player_name||r?.player||r?.name||tr("ui_147")}function formatRankingScore(v){if(v===null||v===undefined||v==='')return tr("ui_148");const n=Number(v);return Number.isFinite(n)?tr("ui_129",{v0:Math.trunc(n)}):tr("ui_129",{v0:v})}function rankingBox(){const box=h('div','card');box.id='rankingBox';box.append(h('h3',null,tr("ui_146")),h('p','muted',rankingMessage));const readMessages={loading:tr("ui_168"),empty:tr("ui_169"),ready:tr("ui_170"),error:tr("ui_152")};box.append(h('p','muted',readMessages[rankingReadState]||''));const list=h('ul','reason-list');rankingRows.slice(0,30).forEach((r,i)=>{const serverRank=r.rank??r.rank_no;const rank=Number.isFinite(Number(serverRank))&&Number(serverRank)>0?tr("ui_149",{v0:serverRank}):'';const scoreValue=rankingScoreOf(r);if(scoreValue==null)console.warn('Ranking score key was not found',r);list.append(h('li',null,`${rank}${rankingNameOf(r)}: ${formatRankingScore(scoreValue)}`))});box.append(list);if(activePlay?.result&&!activePlay.persisted)box.append(h('p','muted',tr("ui_171")));if(activePlay?.eligible&&activePlay.result&&activePlay.status!=='sent'&&!inflightSubmissions.has(activePlay.id)){const retry=h('button','secondary',tr("ui_150"));retry.onclick=()=>submitRankingOnce(activePlay);box.append(retry)}if(true){const re=h('button','secondary',tr("ui_151"));re.onclick=()=>requestRanking();box.append(re)}return box}function refreshRankingBox(){const old=$('rankingBox');if(old)old.replaceWith(rankingBox())}
 function fmtMs(ms){return tr("ui_153",{v0:(ms/1000).toFixed(1)})}
 async function submitRankingOnce(play=activePlay){
  if(!play?.result||!play.eligible){if(state==='Result')await requestRanking();return}
