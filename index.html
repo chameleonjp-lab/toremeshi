@@ -178,7 +178,8 @@ const official = "https://chameleonjp-lab.github.io/toremeshi/";
 const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function createPlayStartHandoff(win, {
-  enabled = win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
+  enabled = typeof win?.location?.pathname === "string" &&
+    win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
   now = Date.now,
   load = attempt => import(/* @vite-ignore */ sharedURL + "?handoff=toremeshi-v1-" + attempt),
 } = {}) {

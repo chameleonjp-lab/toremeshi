@@ -123,3 +123,20 @@ test('a legacy module that accepts the UUID stays on its V1 route across reopen'
    {slug:'toremeshi',mode:'default',id:uuid(101),startedAt:t,legacyOwned:true}]);
  assert.equal(data.size,0);
 });
+
+
+test('no real Pages location: handoff initializes inertly and does not touch storage or network',()=>{
+ const absent = {
+   get localStorage(){throw new Error('must not read storage without the official location');},
+   addEventListener(){assert.fail('must not subscribe without the official location');},
+ };
+ const init = factory();
+ for(const win of [undefined,absent,Object.defineProperties({location:{}},Object.getOwnPropertyDescriptors(absent)),
+   {location:{origin:'https://chameleonjp-lab.github.io'}},
+   {location:{origin:'https://chameleonjp-lab.github.io',pathname:'/another-game/'}},
+   {location:{origin:'https://example.org',pathname:'/toremeshi/'}}]) {
+   const handoff=init(win);
+   assert.doesNotThrow(()=>handoff.record(uuid(17)));
+   assert.doesNotThrow(()=>handoff.flush());
+ }
+});
