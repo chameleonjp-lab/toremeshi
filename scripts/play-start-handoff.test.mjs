@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {createPlayStartHandoff} from '../play-start-handoff.mjs';
 const source=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const baseline=process.env.ORIGINAL_PAGE?await readFile(process.env.ORIGINAL_PAGE,'utf8'):null;
 const t=Date.parse('2026-12-06T14:59:59Z');
@@ -67,13 +68,7 @@ test('first answerable question counts once; later questions, cancelled countdow
  const next=a.ctx.countdown(1);await a.advance(1000);await next;await a.advance(950);
  assert.deepEqual(a.calls,[uuid(1),uuid(3)]);
 });
-const script=source.match(/const countStart = \(\(\) => \{\n([\s\S]*?)return createPlayStartHandoff\(window\);/)?.[1];
-assert.ok(script);
-function factory(){
- const ctx=vm.createContext({CustomEvent,JSON});
- new vm.Script(script+'\nglobalThis.factory=createPlayStartHandoff;').runInContext(ctx);
- return ctx.factory;
-}
+const factory=()=>createPlayStartHandoff;
 function relatedWindows(){
  const data=new Map();
  const storage={
