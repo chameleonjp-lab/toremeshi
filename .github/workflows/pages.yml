@@ -23,6 +23,8 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
+      - run: node scripts/play-start-recovery-browser.mjs
+      - run: BROWSER_ENGINE=webkit node scripts/play-start-recovery-browser.mjs
       - run: npm install --no-save --package-lock=false --ignore-scripts three@0.184.0
       - run: node scripts/share-capture.mjs
       - run: node scripts/share-visual.mjs

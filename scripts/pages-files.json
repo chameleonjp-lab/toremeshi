@@ -10,6 +10,7 @@
     "data/problem_type_rules_v1.json",
     "data/choice_generation_rules_v1.json",
     "play-receipts.mjs",
+    "play-start-handoff.mjs",
     "sound.mjs",
     "i18n.mjs",
     "locales.mjs",

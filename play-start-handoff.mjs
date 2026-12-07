@@ -1,0 +1,371 @@
+// Game-local receipts only; no scores or player names. Opening for a read may
+// not create an empty database. Old clients can still use the localStorage path.
+const name = 'chameleonjp-lab:pre-client-start-backup:v1:toremeshi';
+const storeName = 'receipts';
+
+function createPlayStartBackup(host) {
+  let factory;
+  try { factory=host.indexedDB; } catch { return undefined; }
+  if(!factory)return undefined;
+  function open(create){
+    return new Promise((resolve,reject)=>{
+      const request=factory.open(name);
+      let missing=false,blocked=false;
+      request.onupgradeneeded=()=>{
+        if(!create){missing=true;request.transaction.abort();return;}
+        request.result.createObjectStore(storeName);
+      };
+      request.onblocked=()=>{blocked=true;reject(Error('start backup blocked'));};
+      request.onerror=()=>missing?resolve(null):reject(request.error);
+      request.onsuccess=()=>{
+        if(blocked){request.result.close();return;}
+        resolve(request.result);
+      };
+    });
+  }
+  async function run(mode,create,apply){
+    const db=await open(create);
+    if(!db)return undefined;
+    try {
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction(storeName,mode);
+        let value;
+        tx.onabort=()=>reject(tx.error??Error('start backup aborted'));
+        tx.oncomplete=()=>resolve(value);
+        apply(tx.objectStore(storeName),v=>{value=v;});
+      });
+    } finally {db.close();}
+  }
+  return {
+    put(id,raw){
+      return run('readwrite',true,store=>{
+        const old=store.get(id);
+        old.onsuccess=()=>{
+          if(old.result===undefined)store.add(raw,id);
+          else if(old.result!==raw)store.transaction.abort();
+        };
+      });
+    },
+    list(){
+      return run('readonly',false,(store,result)=>{
+        const rows=[],req=store.openCursor();
+        req.onsuccess=()=>{
+          const c=req.result;
+          if(!c){result(rows);return;}
+          rows.push([c.key,c.value]);c.continue();
+        };
+      }).then(rows=>rows??[]);
+    },
+    removeIfEqual(id,raw){
+      return run('readwrite',false,store=>{
+        const old=store.get(id);
+        old.onsuccess=()=>{if(old.result===raw)store.delete(id);};
+      });
+    },
+  };
+}
+
+// Read-only discovery for the shared counter. Do not initialize empty databases,
+// mint IDs, or load networking code until there is evidence worth resuming.
+const JOURNAL='chameleonjp-lab-play-start-fallback-v1';
+const OUTBOX='chameleonjp-lab-play-start-batch-v2';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const journalSlug=/^[a-z0-9][a-z0-9_-]{0,79}$/;
+
+function scan(factory,name,store,match) {
+  return new Promise(resolve=>{
+    let request;
+    try { request=factory.open(name); } catch { resolve(false);return; }
+    request.onupgradeneeded=()=>request.transaction.abort();
+    request.onerror=request.onblocked=()=>resolve(false);
+    request.onsuccess=()=>{
+      const db=request.result;
+      if(!db.objectStoreNames.contains(store)){db.close();resolve(false);return;}
+      let tx, cursor, found=false;
+      try {
+        tx=db.transaction(store,'readonly');
+        cursor=tx.objectStore(store).openCursor();
+      } catch { db.close();resolve(false);return; }
+      const finish=ok=>{db.close();resolve(ok);};
+      tx.onabort=tx.onerror=()=>finish(false);
+      tx.oncomplete=()=>finish(found);
+      cursor.onsuccess=()=>{
+        const row=cursor.result;
+        if(!row)return;
+        if(match(row.value)){found=true;return;}
+        row.continue();
+      };
+    };
+  });
+}
+
+async function hasPendingPlayStartJournal(host=globalThis) {
+  let factory;
+  try { factory=host.indexedDB; } catch { return false; }
+  if(!factory)return false;
+  let previouslyUsed=false;
+  const journaled=await scan(factory,JOURNAL,'receipts',row=>{
+    if(row?.id==='batch-used'&&row.used===true){previouslyUsed=true;return false;}
+    return typeof row?.id==='string'&&uuid.test(row.id)&&typeof row.slug==='string'&&journalSlug.test(row.slug)
+      &&typeof row.mode==='string'&&journalSlug.test(row.mode)&&Number.isSafeInteger(row.time)&&row.time>=0
+      &&typeof row.batch==='boolean';
+  });
+  if(journaled)return true;
+  if(!previouslyUsed)return false;
+  return scan(factory,OUTBOX,'buckets',row=>Number.isSafeInteger(row?.total)&&Number.isSafeInteger(row.ack)
+    &&row.total>row.ack&&!row.terminal);
+}
+
+const slug = "toremeshi";
+const keyPrefix = "toremeshi:play-start-handoff:v1:";
+const sharedURL = "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js";
+const official = "https://chameleonjp-lab.github.io/toremeshi/";
+const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function createPlayStartHandoff(win, {
+  enabled = typeof win?.location?.pathname === "string" &&
+    win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
+  now = Date.now,
+  load = attempt => import(/* @vite-ignore */ sharedURL + "?handoff=toremeshi-v1-" + attempt),
+} = {}) {
+  if (!enabled) return {record() {}, flush() {}};
+  const memory = new Map();
+  const createdHere = new Set();
+  const backup = createPlayStartBackup(win);
+  const backed = new Map();
+  const putting = new Map();
+  const conflicts = new Set();
+  const storageDeferred = new Set();
+  let restoring, sharedProof = false, lastModuleCouldConfirm;
+  let module;
+  let task;
+  let timer;
+  let retryAt = 0;
+  let failures = 0;
+  let imports = 0;
+  let followup = false;
+  function report(code) {
+    try { win.dispatchEvent(new CustomEvent("toremeshi-count-warning", {detail:{code}})); } catch {}
+  }
+  function readReceipt(raw) {
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    const startedAt = typeof parsed === "number" ? parsed : parsed?.startedAt;
+    if (!Number.isSafeInteger(startedAt) || startedAt < 0) throw new Error("Invalid start");
+    return {startedAt, legacyAttempted:parsed?.legacyAttempted === true};
+  }
+  function persist(id, receipt) {
+    try {
+      const serialized = JSON.stringify(receipt);
+      win.localStorage.setItem(keyPrefix + id, serialized);
+      return win.localStorage.getItem(keyPrefix + id) === serialized;
+    } catch { report("start_storage_write_failed"); }
+    return false;
+  }
+  function remember(id, receipt) {
+    const previous = memory.get(id);
+    memory.set(id, {startedAt:previous?.startedAt ?? receipt.startedAt,
+      legacyAttempted:previous?.legacyAttempted === true || receipt.legacyAttempted});
+  }
+  function recover() {
+    try {
+      const storage = win.localStorage;
+      for (const key of Array.from({length:storage.length}, (_, pos) => storage.key(pos))) {
+        if (!key?.startsWith(keyPrefix)) continue;
+        const id = key.slice(keyPrefix.length);
+        try {
+          const receipt = readReceipt(storage.getItem(key));
+          if (pattern.test(id) && receipt) remember(id,receipt);
+          else if (receipt) report("invalid_start_retained");
+        } catch { report("invalid_start_retained"); }
+      }
+    } catch { report("start_storage_read_failed"); }
+  }
+  function retainInBackup(id,receipt) {
+    if(!backup||putting.has(id))return;
+    const raw=JSON.stringify(receipt);
+    const write=backup.put(id,raw).then(()=>backed.set(id,raw))
+      .catch(()=>report("start_backup_write_failed")).finally(()=>putting.delete(id));
+    putting.set(id,write);
+  }
+  function recoverBackup() {
+    if(!backup)return;
+    restoring ??= (async()=>{
+      await Promise.all([...putting.values()]);
+      for(const [id,raw] of await backup.list()){
+        try{
+          const receipt=readReceipt(raw);
+          if(!pattern.test(id)||!receipt||typeof raw!=="string")continue;
+          if(memory.has(id)&&memory.get(id).startedAt!==receipt.startedAt){
+            conflicts.add(id);report("start_backup_identity_conflict");continue;
+          }
+          backed.set(id,raw);
+          remember(id,receipt);
+        }catch{report("invalid_start_retained");}
+      }
+      if(!module&&win.navigator.onLine!==false&&!needsSharedResume()) sharedProof=await hasPendingPlayStartJournal(win);
+    })().catch(()=>report("start_backup_read_failed")).finally(()=>{restoring=undefined;});
+    return restoring;
+  }
+  function canReadLocal() {
+    try {return !!win.localStorage&&typeof win.localStorage.length==="number";}
+    catch{return false;}
+  }
+  const hasDurableTransfer=()=>typeof module?.recordPlayStart?.durable==='function';
+  function canHandoff(id) {
+    // The synchronous shared API cannot promise that its own asynchronous
+    // fallback has committed. Keep our durable copy rather than retry forever.
+    return !conflicts.has(id)&&(!backed.has(id)||canReadLocal()||hasDurableTransfer());
+  }
+  function record(existing) {
+    let id = existing;
+    try { if (!id) id = win.crypto.randomUUID(); } catch {}
+    if (!pattern.test(id ?? "")) { report("start_uuid_unavailable"); return; }
+    let raw = null;
+    try { raw = win.localStorage.getItem(keyPrefix + id); }
+    catch { report("start_storage_read_failed"); }
+    try {
+      const receipt = readReceipt(raw);
+      if (receipt) remember(id,receipt);
+    } catch { report("invalid_start_retained"); return; }
+    if (!memory.has(id)) {
+      const receipt = {startedAt:now(), legacyAttempted:false};
+      createdHere.add(id);
+      memory.set(id,receipt);
+      if(!persist(id,receipt))retainInBackup(id,receipt);
+    }
+    void flush();
+  }
+  async function legacyOnce(module,id) {
+    const attempt = () => {
+      try {
+        const persisted = readReceipt(win.localStorage.getItem(keyPrefix + id));
+        if (persisted) remember(id,persisted);
+        else if (!createdHere.has(id)) return;
+      } catch { if (!createdHere.has(id)) return; }
+      const receipt = memory.get(id);
+      if (!receipt || receipt.legacyAttempted) return;
+      // Mark before invoking: if this tab closes between them, retain the
+      // original and wait for a version that can confirm durable ownership.
+      const legacyReceipt = {...receipt,legacyAttempted:true};
+      // An unrecorded owner marker could cross into batching after a reload.
+      if (!persist(id,legacyReceipt)) return;
+      memory.set(id,legacyReceipt);
+      return module.recordPlayStart(slug,{id,mode:"default",startedAt:receipt.startedAt});
+    };
+    if (win.navigator.locks?.request)
+      await win.navigator.locks.request(keyPrefix+id,{ifAvailable:true},lock=>lock ? attempt() : undefined);
+    else if (createdHere.has(id)) await attempt();
+  }
+  function needsSharedResume() {
+    if (module) return false;
+    if (sharedProof) return true;
+    try {
+      if (win.localStorage.getItem("chameleonjp-lab:play-start-batch-used:v2") === "1") return true;
+      for (let i=0; i<win.localStorage.length; i++) {
+        const key=win.localStorage.key(i);
+        if (key?.startsWith("chameleonjp-lab:play-start:v1:")
+          || key?.startsWith("chameleonjp-lab:play-start-retained:v2:")
+          || key?.startsWith("chameleonjp-lab:play-start-batch-ingress:v2:")) return true;
+      }
+    } catch { /* A browser with restricted storage should still load the game. */ }
+    return false;
+  }
+  function arm() {
+    if (([...memory.keys()].some(id=>!conflicts.has(id)&&!storageDeferred.has(id)
+      &&(canHandoff(id)||(backed.has(id)&&lastModuleCouldConfirm!==false))) || needsSharedResume()) && win.navigator.onLine !== false)
+      timer = win.setTimeout(flush, Math.max(1000, retryAt-now()));
+  }
+  function flush() {
+    if (backup&&!task) return recoverBackup().then(flushRecovered);
+    return flushRecovered();
+  }
+  function flushRecovered() {
+    if (task) { followup = true; return task; }
+    win.clearTimeout(timer);
+    recover();
+    if (win.navigator.onLine === false || (!memory.size && !needsSharedResume())) return;
+    if (now() < retryAt) { arm(); return; }
+    task = (async () => {
+      module ??= await load(imports);
+      if (typeof module.recordPlayStart !== "function") throw new Error("Shared handoff export unavailable");
+      lastModuleCouldConfirm=hasDurableTransfer();
+      if (module.PLAY_START_DURABLE_HANDOFF !== 1) {
+        // A one-argument historical module creates its own random ID. Calling
+        // it would count again once our retained receipt reaches the new module.
+        const legacyAcceptsId = Object.hasOwn(module,"PLAY_START_LEGACY_UUID")
+          ? module.PLAY_START_LEGACY_UUID === 1
+          : module.recordPlayStart.length >= 2;
+        if (!legacyAcceptsId) {
+          report("legacy_handoff_uuid_unsupported");
+          throw new Error("Shared legacy UUID support unavailable");
+        }
+        for (const id of memory.keys()) {
+          if(backed.has(id)||conflicts.has(id))continue;
+          try { await legacyOnce(module,id); }
+          catch { report("legacy_handoff_deferred"); }
+        }
+        throw new Error("Shared durable acknowledgement unavailable");
+      }
+      for (const id of memory.keys()) {
+        if(!canHandoff(id))continue;
+        const handoff = async () => {
+          try {
+            const latest = readReceipt(win.localStorage.getItem(keyPrefix + id));
+            if (latest) remember(id,latest);
+          } catch { report("start_storage_read_failed"); }
+          const receipt = memory.get(id);
+          if (!receipt) return;
+          const request = {id,mode:"default",startedAt:receipt.startedAt};
+          if (receipt.legacyAttempted) request.legacyOwned = true;
+          const indexedDbTransfer=backed.has(id)&&hasDurableTransfer();
+          if(backed.has(id)&&!indexedDbTransfer&&!persist(id,receipt)){
+            // A readable store can still reject writes (for example quota).
+            // Retry on a later page lifecycle rather than sending forever.
+            storageDeferred.add(id);return;
+          }
+          storageDeferred.delete(id);
+          const ownership=indexedDbTransfer
+            ? await module.recordPlayStart.durable(slug,request)
+            : await module.recordPlayStart(slug,request);
+          if (ownership !== true)
+            throw new Error("Shared durable acknowledgement unavailable");
+          // Clear only this copy, after the shared code proved durable ownership.
+          try { win.localStorage.removeItem(keyPrefix + id); }
+          catch { report("start_storage_cleanup_failed"); }
+          const raw=backed.get(id);
+          if(raw!==undefined){
+            try {await backup.removeIfEqual(id,raw);backed.delete(id);}
+            catch {report("start_backup_cleanup_failed");}
+          }
+          memory.delete(id);
+          createdHere.delete(id);
+        };
+        if (win.navigator.locks?.request)
+          await win.navigator.locks.request(keyPrefix+id,{ifAvailable:true},lock=>lock ? handoff() : undefined);
+        else await handoff();
+      }
+      failures = 0;
+      retryAt = 0;
+    })().catch(() => {
+      failures=Math.min(6,failures+1);
+      retryAt=now()+Math.min(15*60_000,15_000*2**failures);
+      // A failed module load can stick to its URL in the browser module map.
+      // A new URL is attempted only after the backoff (never per game frame).
+      imports++;
+      module=undefined;
+      report("start_handoff_deferred");
+    }).finally(() => {
+      task=undefined;
+      if (followup) { followup=false; void flush(); }
+      else arm();
+    });
+    return task;
+  }
+  win.addEventListener("online", flush);
+  win.addEventListener("pageshow", flush);
+  win.addEventListener("pagehide", flush);
+  win.document?.addEventListener("visibilitychange",()=>{if(win.document.visibilityState==="visible")void flush();});
+  void flush();
+  return {record, flush};
+}
