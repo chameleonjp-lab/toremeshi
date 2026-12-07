@@ -6,6 +6,7 @@ import {createI18n} from '../i18n.mjs';
 import {catalogs,sourceMap} from '../locales.mjs';
 import {createSound} from '../sound.mjs';
 import {createReceipts,normalizeName} from '../play-receipts.mjs';
+import {createPlayStartHandoff} from '../play-start-handoff.mjs';
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 function setup(){
  class Node {constructor(tag){this.tagName=tag;this.children=[];this.events={};this.classList={add(){},remove(){},toggle(){}};this.style={};}append(...c){this.children.push(...c)}get firstChild(){return this.children[0]}removeChild(c){this.children.splice(this.children.indexOf(c),1)}setAttribute(k,v){this[k]=v}addEventListener(k,v){this.events[k]=v}focus(){}scrollTo(){}replaceWith(){}
@@ -20,7 +21,7 @@ function setup(){
  }
  }
  const ids=new Map(['panel','topbar','srStatus','countdown'].map(k=>[k,new Node('div')]));const mem=new Map();
- const context=vm.createContext({createI18n,catalogs,sourceMap,navigator:{languages:['ja'],language:'ja'},createSound,createReceipts,normalizeName,document:{documentElement:{},getElementById:k=>ids.get(k),createElement:k=>new Node(k),querySelector:()=>null,body:new Node('body'),dispatchEvent(){},addEventListener(){}},window:{matchMedia:()=>({matches:false})},localStorage:{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),key:i=>[...mem.keys()][i],get length(){return mem.size}},crypto:{randomUUID:()=> '11111111-1111-4111-8111-111111111111'},console,setTimeout,clearTimeout,performance:{now:()=>100},CustomEvent:class{},URL,URLSearchParams});
+ const context=vm.createContext({createI18n,catalogs,sourceMap,navigator:{languages:['ja'],language:'ja'},createSound,createReceipts,normalizeName,createPlayStartHandoff,document:{documentElement:{},getElementById:k=>ids.get(k),createElement:k=>new Node(k),querySelector:()=>null,body:new Node('body'),dispatchEvent(){},addEventListener(){}},window:{matchMedia:()=>({matches:false})},localStorage:{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),key:i=>[...mem.keys()][i],get length(){return mem.size}},crypto:{randomUUID:()=> '11111111-1111-4111-8111-111111111111'},console,setTimeout,clearTimeout,performance:{now:()=>100},CustomEvent:class{},URL,URLSearchParams});
  const script=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].at(-1)[1].replace(/loadData\(\);\s*$/,'').replace(/^import .*?;$/mg,'');vm.runInContext(script,context);
  return {context,ids,mem,run:s=>vm.runInContext(s,context)};
 }
