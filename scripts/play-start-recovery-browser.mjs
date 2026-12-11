@@ -250,6 +250,11 @@ async function main(){
   await partial.evaluate(async()=>{window.clock+=30000;await window.retry();});
   assert.equal(await partial.evaluate(()=>window.retryDelay),60000);
   assert.deepEqual(await partial.evaluate(()=>calls),[]);
+  assert.deepEqual((await stored(partial)).map(JSON.parse),[{startedAt:begin,legacyAttempted:false}],
+    'an aborted scan must not mutate the saved original');
+  assert.deepEqual(await partial.evaluate(({partialId,safeId,begin})=>[partialId,safeId].map((id,i)=>
+    JSON.parse(localStorage.getItem('toremeshi:play-start-handoff:v1:'+id)).startedAt===begin+120000+i),
+    {partialId,safeId,begin}),[true,true],'both local receipts remain unchanged before recovery');
   await partial.evaluate(async()=>{window.blockCursor=false;window.acknowledge=true;window.clock+=60000;await window.retry();});
   assert.deepEqual(await partial.evaluate(()=>confirmed),[{slug:'toremeshi',options:{id:safeId,mode:'default',startedAt:begin+120001}}],
     'after a complete scan, send the unrelated record and not the conflicting copy');
