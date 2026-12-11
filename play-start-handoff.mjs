@@ -226,7 +226,7 @@ export function createPlayStartHandoff(win, {
     }).finally(()=>{restoring=undefined;});
     return restoring;
   }
-function canReadLocal() {
+  function canReadLocal() {
     try {return !!win.localStorage&&typeof win.localStorage.length==="number";}
     catch{return false;}
   }
@@ -316,7 +316,7 @@ function canReadLocal() {
       return flushRecovered();
     });
   }
-function flushRecovered() {
+  function flushRecovered() {
     if (task) { followup = true; return task; }
     win.clearTimeout(timer);
     recover();
