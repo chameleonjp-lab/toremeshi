@@ -327,6 +327,11 @@ async function main(){
   await tab.evaluate(({prefix,held,begin})=>{
    localStorage.setItem(prefix+held,JSON.stringify({startedAt:begin,legacyAttempted:true}));
   },{prefix,held,begin});
+  // Wait for the cross-page storage update to reach the page that owns the pending acknowledgement.
+  await a.waitForFunction(({prefix,held,begin})=>{
+   const receipt=JSON.parse(localStorage.getItem(prefix+held));
+   return receipt?.startedAt===begin&&receipt.legacyAttempted===true;
+  },{prefix,held,begin},{timeout:5000});
   await a.evaluate(async()=>{finishAck(true);await handoff.flush();});
   const changed=await tab.evaluate(({prefix,held})=>JSON.parse(localStorage.getItem(prefix+held)),{prefix,held});
   assert.deepEqual(changed,{startedAt:begin,legacyAttempted:true});
