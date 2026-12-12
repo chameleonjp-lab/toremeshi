@@ -324,10 +324,19 @@ async function main(){
    window.offline=false;void handoff.flush();
   },held);
   await a.waitForFunction(()=>typeof window.finishAck==='function');
-  await tab.evaluate(({prefix,held,begin})=>{
-   localStorage.setItem(prefix+held,JSON.stringify({startedAt:begin,legacyAttempted:true}));
-  },{prefix,held,begin});
-  await a.evaluate(async()=>{finishAck(true);await handoff.flush();});
+  // Deliver the old acknowledgement only after its tab can see the other
+  // tab's newer receipt. A completed setItem in one tab is not this barrier.
+  const key=prefix+held;
+  const newer=JSON.stringify({startedAt:begin,legacyAttempted:true});
+  await tab.evaluate(({key,newer})=>localStorage.setItem(key,newer),{key,newer});
+  await a.waitForFunction(({key,newer})=>localStorage.getItem(key)===newer,
+    {key,newer},{polling:25,timeout:5000});
+  const retained=await a.evaluate(async key=>{
+    finishAck(true);
+    await handoff.flush();
+    return localStorage.getItem(key);
+  },key);
+  assert.equal(retained,newer,'the acknowledging tab must preserve the replacement receipt');
   const changed=await tab.evaluate(({prefix,held})=>JSON.parse(localStorage.getItem(prefix+held)),{prefix,held});
   assert.deepEqual(changed,{startedAt:begin,legacyAttempted:true});
   await a.close();await tab.close();
