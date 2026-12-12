@@ -183,7 +183,7 @@ window.gameT=tr;
 const CLIENT_VERSION='toremeshi_v20260621_02';
 const SUPABASE_URL='https://mlpnjgezrnhdxsxolyzj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_drzcy0v97knU6FgjqSgBHw_0A9XPdFM';
-const LAB_URL='https://chameleonjp-lab.github.io/chameleonjp_lab/';
+const LAB_URL=(globalThis.location?.origin === "https://chameleonjp.com" ? "https://chameleonjp.com/chameleonjp_lab/" : "https://chameleonjp-lab.github.io/chameleonjp_lab/");
 const GAME_URL='https://chameleonjp-lab.github.io/toremeshi/';
 let receiptStorage;try{receiptStorage=localStorage}catch(_){}
 const sound=createSound({storage:receiptStorage,context:()=>new (window.AudioContext||window.webkitAudioContext)(),hidden:()=>document.hidden});
