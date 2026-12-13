@@ -227,20 +227,23 @@ function renderIntro(){state='Intro';setPlaying(false);topbar.classList.add('hid
 function pickFor(t,used,usedText,correctMax=2,avoidSet=true){let cs=shuffle(byType[t]).filter(q=>!used.has(q.questionId)&&!usedText.has(q.questionText));cs=cs.filter(q=>deck.filter(d=>d.correctId===q.correctId).length<correctMax);if(avoidSet)cs=cs.filter(q=>!deck.some(d=>d.choices.map(c=>c.id).sort().join('|')===q.choices.map(c=>c.id).sort().join('|')));return cs[0]}
 function makeDeck(){for(const max of [2,3])for(const avoid of [true,false]){deck=[];const used=new Set(),texts=new Set();let ok=true;for(const t of TYPE_KEYS){const q=pickFor(t,used,texts,max,avoid);if(!q){ok=false;break}deck.push(q);used.add(q.questionId);texts.add(q.questionText)}if(!ok)continue;for(const t of shuffle(TYPE_KEYS).slice(0,6)){const q=pickFor(t,used,texts,max,avoid);if(!q){ok=false;break}deck.push(q);used.add(q.questionId);texts.add(q.questionText)}if(ok&&deck.length===15)return arrange(shuffle(deck))}renderErrors([err(tr("ui_086"),FILES.questions,'','',tr("ui_087"))]);throw new Error('deck failed')}
 function arrange(a){const remaining=[...a],out=[];while(remaining.length){let pick=remaining.findIndex(q=>q.problemType!==out.at(-1)?.problemType);if(pick<0)pick=0;out.push(remaining.splice(pick,1)[0])}for(let i=2;i<out.length;i++){if(out[i].problemType===out[i-1].problemType&&out[i].problemType===out[i-2].problemType){const j=out.findIndex((q,k)=>k>i&&q.problemType!==out[i].problemType&&q.problemType!==out[i-1].problemType);if(j>i)[out[i],out[j]]=[out[j],out[i]]}}return out}
-async function countdown(n){const run=activePlay;state='Countdown';setPlaying(false);say(tr("ui_088"));panel.classList.add('hidden');const cd=$('countdown');cd.classList.remove('hidden');for(let i=n;i>0;i--){sound.play('countdown');cd.textContent=i;if(!prefersReducedMotion){cd.classList.remove('tick');void cd.offsetWidth;cd.classList.add('tick')}await sleep(prefersReducedMotion?COUNTDOWN_REDUCED_STEP_MS:COUNTDOWN_STEP_MS);if(activePlay!==run||state!=='Countdown')return}cd.classList.add('hidden');cd.classList.remove('tick');
-    panel.classList.remove('hidden');approach()}
-function sleep(ms){return new Promise(r=>setTimeout(r,ms))}async function approach(){const run=activePlay;state='Approaching';gymAction='approach';renderGame(tr("ui_089"));await sleep(950);if(activePlay===run&&state==='Approaching'){if(idx===0)prepareFirst(run);else consult()}}
 let firstPageAway=false, firstTicket=null;
 function cancelFirst(){
   if(!firstTicket)return;
   cancelAnimationFrame(firstTicket.frame);clearTimeout(firstTicket.retry);
   firstTicket=null;
 }
-function firstVisible(el){
+function firstVisible(el,readEarlier=false){
   if(!el||!el.isConnected)return false;
+  for(let node=el;node;node=node.parentElement){
+    const css=getComputedStyle(node);
+    if(css.visibility!=='visible'||css.opacity==='0'||css.contentVisibility==='hidden')return false;
+  }
   const rect=el.getBoundingClientRect(),v=window.visualViewport;
   const x=Math.max(0,rect.left,v?.offsetLeft||0),y=Math.max(0,rect.top,v?.offsetTop||0);
   const w=Math.min(rect.right,v?v.offsetLeft+v.width:innerWidth)-x,h=Math.min(rect.bottom,v?v.offsetTop+v.height:innerHeight)-y;
+  // A tall question may have scrolled above the answers after it was read.
+  if(readEarlier&&rect.height>1&&w>1&&rect.bottom<=(v?.offsetTop||0))return true;
   return w>1&&h>1&&el.contains(document.elementFromPoint(x+w/2,y+h/2));
 }
 function wakeFirst(){
@@ -253,35 +256,47 @@ function wakeFirst(){
     ticket.frame=0;
     if(activePlay!==ticket.run||state!=='Approaching'||idx!==0){cancelFirst();return}
     if(firstPageAway||document.hidden)return;
-    if(!ticket.rendered){renderGame();ticket.rendered=true}
-    const choices=[...panel.querySelectorAll('button.choice')];
-    ticket.readable ||= firstVisible(panel.querySelector('.question'));
+    const {question,choices}=ticket;
+    if(!panel.contains(question)||choices.some(b=>!panel.contains(b))){cancelFirst();return}
+    ticket.readable=firstVisible(question,ticket.readable);
     const valid=ticket.readable&&choices.length===deck[0].choices.length&&choices.length>0;
     if(valid)for(const button of choices)button.disabled=false;
     if(valid&&choices.some(button=>!button.matches(':disabled')&&firstVisible(button))&&!firstPageAway&&!document.hidden){
-      cancelFirst();consult(true);return;
+      cancelFirst();ticket.ready();return;
     }
     for(const button of choices)button.disabled=true;
     ticket.retry=setTimeout(wakeFirst,500);
   });
 }
-function prepareFirst(run){cancelFirst();firstTicket={run,epoch:0,frame:0,retry:0,readable:false,rendered:false};wakeFirst()}
+function prepareFirst(run,question,choices,ready){cancelFirst();firstTicket={run,question,choices,ready,epoch:0,frame:0,retry:0,readable:false};wakeFirst()}
 function suspendFirst(){
   if(!firstTicket)return;
   cancelAnimationFrame(firstTicket.frame);clearTimeout(firstTicket.retry);
   firstTicket.epoch++;firstTicket.frame=0;firstTicket.readable=false;
 }
-window.addEventListener('pagehide',()=>{firstPageAway=true;suspendFirst()});
-window.addEventListener('pageshow',()=>{firstPageAway=false;wakeFirst()});
+window.addEventListener?.('pagehide',()=>{firstPageAway=true;suspendFirst()});
+window.addEventListener?.('pageshow',()=>{firstPageAway=false;wakeFirst()});
 document.addEventListener('visibilitychange',()=>document.hidden?suspendFirst():wakeFirst());
 document.addEventListener('scroll',wakeFirst,true);
-window.addEventListener('resize',wakeFirst);
+window.addEventListener?.('resize',wakeFirst);
 window.visualViewport?.addEventListener('resize',wakeFirst);
 window.visualViewport?.addEventListener('scroll',wakeFirst);
+async function countdown(n){const run=activePlay;state='Countdown';setPlaying(false);say(tr("ui_088"));panel.classList.add('hidden');const cd=$('countdown');cd.classList.remove('hidden');for(let i=n;i>0;i--){sound.play('countdown');cd.textContent=i;if(!prefersReducedMotion){cd.classList.remove('tick');void cd.offsetWidth;cd.classList.add('tick')}await sleep(prefersReducedMotion?COUNTDOWN_REDUCED_STEP_MS:COUNTDOWN_STEP_MS);if(activePlay!==run||state!=='Countdown')return}cd.classList.add('hidden');cd.classList.remove('tick');
+    panel.classList.remove('hidden');approach()}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}async function approach(){const run=activePlay;state='Approaching';gymAction='approach';renderGame(tr("ui_089"));await sleep(950);if(activePlay===run&&state==='Approaching'){
+  if(idx!==0){consult();return}
+  // A synchronous renderer is ready on return. Interactive views defer until hit testing succeeds.
+  const view=renderGame();
+  const ready=()=>{if(activePlay===run&&state==='Approaching'&&idx===0)consult(true)};
+  if(view?.whenAnswerable)view.whenAnswerable(ready);
+  else ready();
+}}
 function consult(rendered=false){state='Consulting';gymAction='talk';answerStartAt=performance.now();if(!rendered)renderGame();if(idx===0&&deck[0]&&activePlay&&!countedStarts.has(activePlay)){countedStarts.add(activePlay);countStart.record(activePlay.id)}say(tr("ui_166",{v0:idx+1,v1:td(deck[idx]?.questionText||'')}));document.dispatchEvent(new CustomEvent('toremeshi:question',{detail:{questionId:deck[idx]?.questionId??null}}))}function renderTop(){setPlaying(true);topbar.classList.remove('hidden');clear(topbar);[[tr("ui_091"),`${idx+1} / 15`],[tr("ui_092"),stats.score],[tr("ui_093"),stats.currentStreak],[tr("ui_094"),stats.correct],[tr("ui_095"),stats.near_miss],[tr("ui_096"),stats.wrong]].forEach(([a,b])=>topbar.append(h('div','pill',tr("ui_186",{v0:a,v1:b}))));const pr=h('div','progress');const fill=h('i');fill.style.width=Math.min(100,(idx+1)/15*100)+'%';pr.append(fill);topbar.append(pr)}
 function termHelpFor(q){const names=(q?.choices||[]).map(c=>c.name).join(' ');return TERM_HELP.filter(term=>term.re.test(names))}
 function renderTermHelp(q){const tips=termHelpFor(q);if(!tips.length)return null;const det=h('details','detail-box term-help');det.append(h('summary',null,tr("ui_097")));const ul=h('ul','reason-list');tips.forEach(t=>ul.append(h('li',null,tr("ui_186",{v0:t.label,v1:t.text}))));det.append(ul);return det}
-function renderGame(waitMsg){toTop();renderTop();panel.className='panel';clear(panel);const q=deck[idx];const card=h('div','card');card.append(h('b',null,tr("ui_098",{v0:String(idx+1).padStart(2,'0')})),h('div',null,tr("ui_099",{v0:PROBLEM_TYPE_LABELS[q.problemType]})));panel.append(card,h('div','question',waitMsg||td(q.questionText)));const grid=h('div','choice-grid');q.choices.forEach(c=>{const b=h('button','choice',td(c.name));b.disabled=!!waitMsg||state!=='Consulting';b.onclick=()=>answer(c);grid.append(b)});panel.append(grid);const termHelp=renderTermHelp(q);if(termHelp)panel.append(termHelp)}
+function renderGame(waitMsg){toTop();renderTop();panel.className='panel';clear(panel);const q=deck[idx];const card=h('div','card');card.append(h('b',null,tr("ui_098",{v0:String(idx+1).padStart(2,'0')})),h('div',null,tr("ui_099",{v0:PROBLEM_TYPE_LABELS[q.problemType]})));const run=activePlay,question=h('div','question',waitMsg||td(q.questionText)),choices=[];panel.append(card,question);const grid=h('div','choice-grid');q.choices.forEach(c=>{const b=h('button','choice',td(c.name));b.disabled=!!waitMsg||state!=='Consulting';b.onclick=()=>{if(activePlay===run&&deck[idx]===q&&panel.contains(b))answer(c)};choices.push(b);grid.append(b)});panel.append(grid);const termHelp=renderTermHelp(q);if(termHelp)panel.append(termHelp);
+  return {whenAnswerable:ready=>prepareFirst(run,question,choices,ready)};
+}
 function answer(c){if(state!=='Consulting')return;selected=c;sound.play(c.role);const ms=performance.now()-answerStartAt;stats.totalAnswerMs+=ms;const key=c.role;if(key==='correct'){stats.correct++;stats.currentStreak++;stats.maxStreak=Math.max(stats.maxStreak,stats.currentStreak);const seconds=ms/1000;const speedPoint=Math.max(0,300-Math.floor(seconds*20));const streakPoint=Math.min(stats.currentStreak-1,4)*50;stats.score+=1000+speedPoint+streakPoint;gymAction='happy'}else{stats[key]++;stats.currentStreak=0;gymAction=key==='near_miss'?'near_miss':'wrong'}stats.byType[deck[idx].problemType][key]++;document.dispatchEvent(new CustomEvent('toremeshi:answer',{detail:{isCorrect:key==='correct',isClose:key==='near_miss',questionId:deck[idx]?.questionId??null}}));state='AnswerFeedback';renderFeedback(ms)}
 function userReason(text){const source=String(text||'');return translator.language==='ja'?source.replaceAll('主条件','大切な条件').replaceAll('目的','相談内容').replaceAll('問題タイプ','相談者タイプ').replaceAll('選択肢データ','この候補'):td(source)}
 function makeCorrectReason(q){const item=itemById[q.correctId]||{};const vals=(NUTR[q.problemType]||[]).filter(k=>k!=='allergen_tags').map(k=>item[k]?tr("ui_108",{v0:LABEL[k],v1:item[k],v2:UNIT[k]}):'').filter(Boolean).join(translator.language==='ja'?'、':', ');const rt=rules.problem_types?.[q.problemType]||{};return tr("ui_109",{v0:PROBLEM_TYPE_LABELS[q.problemType],v1:td(rt.explanation_basis||''),v2:vals?tr("ui_110",{v0:vals}):''})}
