@@ -233,53 +233,131 @@ function cancelFirst(){
   cancelAnimationFrame(firstTicket.frame);clearTimeout(firstTicket.retry);
   firstTicket=null;
 }
-function firstVisible(el,readEarlier=false){
-  if(!el||!el.isConnected)return false;
+function firstViewport(){
+  const v=window.visualViewport,left=v?.offsetLeft??0,top=v?.offsetTop??0;
+  const width=v?.width??innerWidth,height=v?.height??innerHeight,scale=v?.scale??1;
+  return {left,top,right:left+width,bottom:top+height,scale,key:[innerWidth,innerHeight,width,height,scale].join('/')};
+}
+function firstClip(el,view){
+  if(!el?.isConnected)return null;
+  let {left,top,right,bottom}=view;
   for(let node=el;node;node=node.parentElement){
     const css=getComputedStyle(node);
-    if(css.visibility!=='visible'||css.opacity==='0'||css.contentVisibility==='hidden')return false;
+    if(node.hidden||node.inert||css.display==='none'||css.visibility!=='visible'||
+      css.opacity==='0'||css.contentVisibility==='hidden')return null;
+    if(node===el)continue;
+    const clipX=/^(auto|scroll|hidden|clip|overlay)$/.test(css.overflowX);
+    const clipY=/^(auto|scroll|hidden|clip|overlay)$/.test(css.overflowY);
+    if(!clipX&&!clipY)continue;
+    const r=node.getBoundingClientRect(),x=r.left+node.clientLeft,y=r.top+node.clientTop;
+    if(clipX){left=Math.max(left,x);right=Math.min(right,x+node.clientWidth)}
+    if(clipY){top=Math.max(top,y);bottom=Math.min(bottom,y+node.clientHeight)}
   }
-  const rect=el.getBoundingClientRect(),v=window.visualViewport;
-  const x=Math.max(0,rect.left,v?.offsetLeft||0),y=Math.max(0,rect.top,v?.offsetTop||0);
-  const w=Math.min(rect.right,v?v.offsetLeft+v.width:innerWidth)-x,h=Math.min(rect.bottom,v?v.offsetTop+v.height:innerHeight)-y;
-  // A tall question may have scrolled above the answers after it was read.
-  if(readEarlier&&rect.height>1&&w>1&&rect.bottom<=(v?.offsetTop||0))return true;
-  return w>1&&h>1&&el.contains(document.elementFromPoint(x+w/2,y+h/2));
+  return {left,top,right,bottom};
+}
+function firstGridHit(el,cx,cy,dx,dy){
+  if(!el.contains(document.elementFromPoint(cx,cy)))return false;
+  for(const x of [cx-dx,cx,cx+dx])for(const y of [cy-dy,cy,cy+dy]){
+    if(!el.contains(document.elementFromPoint(x,y)))return false;
+  }
+  return true;
+}
+function firstTextVisible(question,clip,scale){
+  const text=question.firstChild, css=getComputedStyle(question);
+  const font=parseFloat(css.fontSize);
+  if(text?.nodeType!==3||!text.data.trim()||!(font*scale>=12))return false;
+  const range=document.createRange();
+  range.setStart(text,text.data.length-text.data.trimStart().length);
+  range.setEnd(text,text.length);
+  // The first nonempty text rect, not a later visible line or the block's padding.
+  const line=Array.from(range.getClientRects()).find(r=>r.width>0&&r.height>0);
+  if(!line||line.width<6)return false;
+  const width=Math.min(line.width,Math.max(40,font*3));
+  const x=css.direction==='rtl'?line.right-width:line.left;
+  const y=Math.max(line.top,clip.top), bottom=Math.min(line.bottom,clip.bottom);
+  const height=bottom-y;
+  if(x<clip.left-.25||x+width>clip.right+.25||
+    !(height>=Math.max(9,Math.min(16,line.height*.85))))return false;
+  return firstGridHit(question,x+width/2,y+height/2,width/2-.5,height/2-.5);
+}
+function firstChoiceVisible(button,view){
+  if(button.matches(':disabled')||button.getAttribute('aria-disabled')==='true')return false;
+  const clip=firstClip(button,view);
+  if(!clip)return false;
+  const r=button.getBoundingClientRect();
+  const left=Math.max(r.left,clip.left),top=Math.max(r.top,clip.top);
+  const w=Math.min(r.right,clip.right)-left,h=Math.min(r.bottom,clip.bottom)-top;
+  const size=24,half=size/2,inset=half-.5;
+  if(!(w>=size&&h>=size))return false;
+  // Try the midpoint first, then other portions; verify samples near patch edges and corners.
+  // Finite hit samples reject narrow openings; they do not prove arbitrary occlusion.
+  for(const fy of [.5,0,1])for(const fx of [.5,0,.25,.75,1]){
+    if(firstGridHit(button,left+half+fx*(w-size),top+half+fy*(h-size),inset,inset))return true;
+  }
+  return false;
 }
 function wakeFirst(){
   const ticket=firstTicket;
   if(!ticket||ticket.frame||firstPageAway||document.hidden)return;
-  clearTimeout(ticket.retry);
+  clearTimeout(ticket.retry);ticket.retry=0;
   const epoch=++ticket.epoch;
-  ticket.frame=requestAnimationFrame(()=>{
+  const check=()=>{
     if(firstTicket!==ticket||ticket.epoch!==epoch)return;
     ticket.frame=0;
     if(activePlay!==ticket.run||state!=='Approaching'||idx!==0){cancelFirst();return}
     if(firstPageAway||document.hidden)return;
     const {question,choices}=ticket;
     if(!panel.contains(question)||choices.some(b=>!panel.contains(b))){cancelFirst();return}
-    ticket.readable=firstVisible(question,ticket.readable);
-    const valid=ticket.readable&&choices.length===deck[0].choices.length&&choices.length>0;
+    const view=firstViewport(), text=question.textContent;
+    // The existing countdown overlay does not intercept pointer hits.
+    const curtain=document.getElementById?.('countdown');
+    const clip=curtain&&!curtain.classList.contains('hidden')?null:firstClip(question,view);
+    const appY=document.querySelector('.app')?.scrollTop??0, pageY=(window.scrollY??0)+view.top;
+    if(!clip||ticket.read?.key!==view.key||ticket.read?.text!==text)ticket.read=null;
+    const readable=!!clip&&firstTextVisible(question,clip,view.scale);
+    const canKeepRead=readable&&ticket.readCandidate?.key===view.key&&ticket.readCandidate?.text===text;
+    if(canKeepRead)ticket.read={key:view.key,text,appY,pageY};
+    // A single pre-paint read may guide a recheck, but never a later scroll.
+    ticket.readCandidate=readable?{key:view.key,text}:null;
+    // Carry only this question's current-view evidence through ordinary downward scroll.
+    const read=ticket.read;
+    const scrolledPast=!!(read&&clip&&question.getBoundingClientRect().top<clip.top&&
+      (appY>read.appY||pageY>read.pageY));
+    const valid=(readable||scrolledPast)&&choices.length===deck[0].choices.length&&choices.length>0;
     if(valid)for(const button of choices)button.disabled=false;
-    if(valid&&choices.some(button=>!button.matches(':disabled')&&firstVisible(button))&&!firstPageAway&&!document.hidden){
+    const actionable=valid&&choices.some(button=>firstChoiceVisible(button,view));
+    if(actionable&&(canKeepRead||scrolledPast)&&!firstPageAway&&!document.hidden&&
+      ticket.primed?.key===view.key&&ticket.primed?.text===text){
       cancelFirst();ticket.ready();return;
     }
     for(const button of choices)button.disabled=true;
-    ticket.retry=setTimeout(wakeFirst,500);
-  });
+    ticket.primed=actionable?{key:view.key,text}:null;
+    if((actionable||(readable&&!canKeepRead))&&!firstPageAway&&!document.hidden){
+      // Recheck after one rendering opportunity; an overlay may appear in this frame.
+      ticket.frame=requestAnimationFrame(check);return;
+    }
+    ticket.retry=setTimeout(()=>{
+      if(firstTicket!==ticket||ticket.epoch!==epoch)return;
+      ticket.retry=0;wakeFirst();
+    },500);
+  };
+  ticket.frame=requestAnimationFrame(check);
 }
-function prepareFirst(run,question,choices,ready){cancelFirst();firstTicket={run,question,choices,ready,epoch:0,frame:0,retry:0,readable:false};wakeFirst()}
+function prepareFirst(run,question,choices,ready){
+  cancelFirst();firstTicket={run,question,choices,ready,epoch:0,frame:0,retry:0,read:null,readCandidate:null,primed:null};wakeFirst();
+}
 function suspendFirst(){
   if(!firstTicket)return;
   cancelAnimationFrame(firstTicket.frame);clearTimeout(firstTicket.retry);
-  firstTicket.epoch++;firstTicket.frame=0;firstTicket.readable=false;
+  firstTicket.epoch++;firstTicket.frame=0;firstTicket.retry=0;firstTicket.read=null;firstTicket.readCandidate=null;firstTicket.primed=null;
 }
+function resizeFirst(){suspendFirst();wakeFirst()}
 window.addEventListener?.('pagehide',()=>{firstPageAway=true;suspendFirst()});
 window.addEventListener?.('pageshow',()=>{firstPageAway=false;wakeFirst()});
 document.addEventListener('visibilitychange',()=>document.hidden?suspendFirst():wakeFirst());
 document.addEventListener('scroll',wakeFirst,true);
-window.addEventListener?.('resize',wakeFirst);
-window.visualViewport?.addEventListener('resize',wakeFirst);
+window.addEventListener?.('resize',resizeFirst);
+window.visualViewport?.addEventListener('resize',resizeFirst);
 window.visualViewport?.addEventListener('scroll',wakeFirst);
 async function countdown(n){const run=activePlay;state='Countdown';setPlaying(false);say(tr("ui_088"));panel.classList.add('hidden');const cd=$('countdown');cd.classList.remove('hidden');for(let i=n;i>0;i--){sound.play('countdown');cd.textContent=i;if(!prefersReducedMotion){cd.classList.remove('tick');void cd.offsetWidth;cd.classList.add('tick')}await sleep(prefersReducedMotion?COUNTDOWN_REDUCED_STEP_MS:COUNTDOWN_STEP_MS);if(activePlay!==run||state!=='Countdown')return}cd.classList.add('hidden');cd.classList.remove('tick');
     panel.classList.remove('hidden');approach()}
