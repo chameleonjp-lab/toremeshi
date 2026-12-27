@@ -1,4 +1,5 @@
 """Exercise the publish boundary without changing the game or calling Supabase."""
+import hashlib
 import importlib.util
 import json
 import tempfile
@@ -56,6 +57,52 @@ class PublicationBoundaryTests(unittest.TestCase):
     def test_secret_marker_prevents_publication(self):
         (self.root / 'index.html').write_text('<script>const key="sb_secret_test";</script>')
         with self.assertRaises(ValueError): self.build()
+
+    def test_build_info_hashes_match_staged_runtime_files(self):
+        (self.root / 'module.mjs').write_text('export const x=1;')
+        (self.root / 'scripts/pages-files.json').write_text(json.dumps({'required':['index.html','module.mjs']}))
+        self.build()
+        info = json.loads((module.OUT / 'build-info.json').read_text())
+        self.assertEqual(info['commit'], 'a'*40)
+        self.assertEqual(set(info['files']), {'index.html','module.mjs'})
+        for name in ('index.html','module.mjs'):
+            self.assertEqual(info['files'][name], hashlib.sha256((module.OUT / name).read_bytes()).hexdigest())
+
+    def test_source_change_during_copy_prevents_publication_receipt(self):
+        copyfile = module.shutil.copyfile
+        def change_source(source, dest):
+            result = copyfile(source, dest)
+            source.write_bytes(source.read_bytes().replace(b'x=1', b'x=2'))
+            return result
+        with patch.object(module.shutil, 'copyfile', side_effect=change_source):
+            with self.assertRaisesRegex(ValueError, 'staged runtime file differs from source'):
+                self.build()
+        self.assertFalse((module.OUT / 'build-info.json').exists())
+        self.assertFalse((module.OUT / '.nojekyll').exists())
+
+    def test_corrupt_staged_copy_prevents_publication_receipt(self):
+        copyfile = module.shutil.copyfile
+        def corrupt_destination(source, dest):
+            result = copyfile(source, dest)
+            dest.write_bytes(dest.read_bytes().replace(b'x=1', b'x=2'))
+            return result
+        with patch.object(module.shutil, 'copyfile', side_effect=corrupt_destination):
+            with self.assertRaisesRegex(ValueError, 'staged runtime file differs from source'):
+                self.build()
+        self.assertFalse((module.OUT / 'build-info.json').exists())
+        self.assertFalse((module.OUT / '.nojekyll').exists())
+
+    def test_staged_read_failure_prevents_publication_receipt(self):
+        read_bytes = Path.read_bytes
+        def fail_staged_read(path):
+            if path == module.OUT / 'index.html':
+                raise OSError('synthetic staged read failure')
+            return read_bytes(path)
+        with patch.object(Path, 'read_bytes', autospec=True, side_effect=fail_staged_read):
+            with self.assertRaisesRegex(OSError, 'synthetic staged read failure'):
+                self.build()
+        self.assertFalse((module.OUT / 'build-info.json').exists())
+        self.assertFalse((module.OUT / '.nojekyll').exists())
 
 if __name__ == '__main__':
     unittest.main()
